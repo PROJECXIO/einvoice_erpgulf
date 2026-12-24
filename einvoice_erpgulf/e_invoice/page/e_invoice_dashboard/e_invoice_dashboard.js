@@ -49,7 +49,8 @@ function render_cards() {
 		{ title: "Reported", field: "custom_reporting_status", value: "reported", color: "#28a745" },
 		{ title: "Success From ASP", field: "custom_einvoice_status", value: "Success", color: "#17a2b8" },
 		{ title: "Failed", field: "custom_reporting_status", value: "failed", color: "#dc3545" },
-		{ title: "Not Submitted", field: "custom_einvoice_status", value: "Not Submitted", color: "#ffc107" },
+		// not sent yet (empty) or refused by the provider ("Not Submitted")
+		{ title: "Not Submitted", field: "custom_einvoice_status", value: ["in", ["", "Not Submitted"]], color: "#ffc107" },
 		{ title: "Cancelled", field: "docstatus", value: 2, color: "#6c757d" }
 	];
 

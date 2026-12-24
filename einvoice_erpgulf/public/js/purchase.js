@@ -6,6 +6,8 @@ frappe.ui.form.on("Purchase Invoice", {
         if (
             frm.doc.docstatus === 1 &&
             (
+                // not sent yet (empty) or refused by the provider ("Not Submitted")
+                !frm.doc.custom_einvoice_status ||
                 frm.doc.custom_einvoice_status === "Not Submitted" ||
                 ["failed", "rejected"].includes((frm.doc.custom_reporting_status || "").toLowerCase())
             )
@@ -38,7 +40,8 @@ frappe.ui.form.on("Purchase Invoice", {
 });
 frappe.ui.form.on("Purchase Invoice", {
     refresh: function (frm) {
-        if (!frm.doc.__islocal && frm.doc.custom_einvoice_status !== "Not Submitted") {
+        // only once the provider accepted it: empty = not sent yet, "Not Submitted" = refused
+        if (!frm.doc.__islocal && frm.doc.custom_einvoice_status && frm.doc.custom_einvoice_status !== "Not Submitted") {
 
             // Hide Get Document Status once reported
             const is_reported = ["reported", "rejected", "delivered"].includes(
