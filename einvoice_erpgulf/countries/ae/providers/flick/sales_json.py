@@ -201,10 +201,11 @@ def get_invoice_type_code(sales_invoice_doc):
     """
     Returns invoice_type_code based on Sales Invoice flags:
     """
-    if sales_invoice_doc.is_return == 1:
-        return "381"
+    # The out-of-scope credit note must be tested first: 381 is any other return.
     if sales_invoice_doc.is_return == 1 and sales_invoice_doc.custom_vat_category == "O - Not subject to VAT":
         return "81"
+    if sales_invoice_doc.is_return == 1:
+        return "381"
     if sales_invoice_doc.custom_vat_category == "O - Not subject to VAT":
         return "480"
     return "380"
