@@ -116,7 +116,7 @@ def send_one_invoice(doctype, invoice):
 	tick = submit_tick_field(doctype)
 	# Draft -> submit; the on_submit hook sends it
 	if doc.docstatus == 0:
-		setattr(doc, tick, 1)
+		doc.update({tick: 1})
 		doc.submit()
 		return "success"
 

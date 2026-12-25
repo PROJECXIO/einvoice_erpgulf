@@ -1,9 +1,7 @@
 // Summary of the list view "Send E-Invoices" background job (core/bulk_send.py), with the
 // same wording as when the send ran in the request. Loaded on every desk page, so the
 // summary shows wherever the user is when the job finishes.
-(function () {
-    if (window.einvoice_bulk_send_done) return;
-
+if (!window.einvoice_bulk_send_done) {
     window.einvoice_bulk_send_done = function (summary) {
         if (!summary) return;
         const rows = (list) => list.map((row) => frappe.utils.escape_html(row)).join("<br>");
@@ -30,4 +28,4 @@
     $(document).on("app_ready", function () {
         frappe.realtime.on("einvoice_bulk_send_done", window.einvoice_bulk_send_done);
     });
-})();
+}
