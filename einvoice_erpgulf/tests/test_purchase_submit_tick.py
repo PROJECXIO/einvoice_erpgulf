@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
-from einvoice_erpgulf.core import send_purchase, validation
+from einvoice_erpgulf.core import bulk_send, send_purchase, validation
 
 COMPANY = "_Test E-Invoice Company"
 
@@ -106,9 +106,9 @@ class TestPurchaseSubmitTick(unittest.TestCase):
 
 	def test_bulk_send_sends_unticked_and_ticks_it(self):
 		doc = make_invoice(ticked=False)
-		with patch.object(send_purchase, "load_invoice", return_value=doc):
+		with patch.object(bulk_send, "load_invoice", return_value=doc):
 			# one invoice of the bulk send job (core/bulk_send.py)
-			outcome = send_purchase.send_one_invoice(doc.name)
+			outcome = bulk_send.send_one_invoice("Purchase Invoice", doc.name)
 		self.assertEqual(outcome, "success")
 		self.send.assert_called_once()
 		self.assertEqual(doc.custom_submit_to_authority, 1)
@@ -117,6 +117,6 @@ class TestPurchaseSubmitTick(unittest.TestCase):
 		doc = make_invoice(ticked=False, docstatus=0)
 		ticked_at_submit = []
 		doc.submit = lambda: ticked_at_submit.append(doc.custom_submit_to_authority)
-		with patch.object(send_purchase, "load_invoice", return_value=doc):
-			send_purchase.send_one_invoice(doc.name)
+		with patch.object(bulk_send, "load_invoice", return_value=doc):
+			bulk_send.send_one_invoice("Purchase Invoice", doc.name)
 		self.assertEqual(ticked_at_submit, [1])

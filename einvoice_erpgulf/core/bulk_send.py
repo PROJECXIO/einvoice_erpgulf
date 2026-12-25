@@ -18,10 +18,14 @@ from frappe import _
 from frappe.utils import escape_html
 from frappe.utils.background_jobs import is_job_enqueued
 
+from einvoice_erpgulf.core.permissions import load_invoice
+from einvoice_erpgulf.core.validation import submit_tick_field
+
 DONE_EVENT = "einvoice_bulk_send_done"
-SENDERS = {
-	"Sales Invoice": "einvoice_erpgulf.core.submit_sales.send_one_invoice",
-	"Purchase Invoice": "einvoice_erpgulf.core.send_purchase.send_one_invoice",
+# what sends a submitted invoice (also the on_submit hook)
+SEND_HOOKS = {
+	"Sales Invoice": "einvoice_erpgulf.core.submit_sales.generate_and_send_einvoice",
+	"Purchase Invoice": "einvoice_erpgulf.core.send_purchase.generate_and_send_einvoice",
 }
 
 
@@ -65,7 +69,6 @@ def start_bulk_send(doctype, invoices):
 def run_bulk_send(doctype, invoices, user=None):
 	"""The background job. Returns the summary it notifies."""
 	user = user or frappe.session.user
-	send_one = frappe.get_attr(SENDERS[doctype])
 	summary = {"success": [], "skipped": [], "failed": []}
 	total = len(invoices)
 
@@ -76,7 +79,7 @@ def run_bulk_send(doctype, invoices, user=None):
 			description=_("{0} of {1}: {2}").format(done + 1, total, invoice),
 		)
 		try:
-			outcome = send_one(invoice)
+			outcome = send_one_invoice(doctype, invoice)
 			frappe.db.commit()
 			if outcome:
 				summary[outcome].append(invoice)
@@ -95,6 +98,35 @@ def run_bulk_send(doctype, invoices, user=None):
 	frappe.publish_progress(100, title=_("Sending E-Invoices"))
 	notify_done(doctype, summary, user)
 	return summary
+
+
+def send_one_invoice(doctype, invoice):
+	"""One invoice of the job: "success", "skipped" (already sent), or None (e-invoicing
+	off for the company, or a cancelled invoice). Raises on a failure. The bulk send
+	always sends, so it ticks "Submit to FTA" / "Submit to Tax Authority" first."""
+	doc = load_invoice(doctype, invoice, "submit")
+
+	# Skip already submitted invoices
+	if doc.custom_einvoice_status == "Success":
+		return "skipped"
+
+	if not frappe.db.get_value("Company", doc.company, "custom_einvoice_enabled"):
+		return None
+
+	tick = submit_tick_field(doctype)
+	# Draft -> submit; the on_submit hook sends it
+	if doc.docstatus == 0:
+		setattr(doc, tick, 1)
+		doc.submit()
+		return "success"
+
+	# Already submitted -> send it now
+	if doc.docstatus == 1:
+		doc.db_set(tick, 1)
+		frappe.get_attr(SEND_HOOKS[doctype])(doc)
+		return "success"
+
+	return None
 
 
 def notify_done(doctype, summary, user):

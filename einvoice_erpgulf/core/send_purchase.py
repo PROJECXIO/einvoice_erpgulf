@@ -7,7 +7,6 @@ from frappe import _
 
 from einvoice_erpgulf.core.attach import attach_document_pdf as get_document_pdf
 from einvoice_erpgulf.core.attach import attach_document_xml as get_document_xml
-from einvoice_erpgulf.core.permissions import load_invoice
 from einvoice_erpgulf.core.provider_settings import get_active_provider_settings
 from einvoice_erpgulf.core.registry import get_adapter
 from einvoice_erpgulf.core.validation import success_log
@@ -157,18 +156,6 @@ def bulk_send_invoices(invoices: list | str):
 
     return start_bulk_send("Purchase Invoice", invoices)
 
-
-def send_one_invoice(invoice):
-    """One invoice of the bulk send job: "success", "skipped" (already sent), or None
-    (e-invoicing off for the company, or a cancelled invoice). Raises on a failure."""
-    doc = load_invoice("Purchase Invoice", invoice, "submit")
-
-    # Skip already submitted invoices
-    if doc.custom_einvoice_status == "Success":
-        return "skipped"
-
-    if not frappe.db.get_value("Company", doc.company, "custom_einvoice_enabled"):
-        return None
 
     # Draft -> submit; the on_submit hook sends it
     if doc.docstatus == 0:

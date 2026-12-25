@@ -19,7 +19,7 @@ class TestBulkSendEndpoint(unittest.TestCase):
 		with (
 			patch.object(bulk_send, "is_job_enqueued", return_value=running) as enqueued,
 			patch.object(frappe, "enqueue") as enqueue,
-			patch.object(module, "send_one_invoice") as send_one,
+			patch.object(bulk_send, "send_one_invoice") as send_one,
 			patch.object(module, "generate_and_send_einvoice") as send_hook,
 		):
 			result = module.bulk_send_invoices('["INV-1", "INV-2", "INV-1"]')
@@ -94,13 +94,14 @@ class TestBulkSendJob(unittest.TestCase):
 			self.addCleanup(target.stop)
 
 	def run_job(self, outcomes):
-		def send_one(invoice):
+		def send_one(doctype, invoice):
+			self.assertEqual(doctype, "Sales Invoice")
 			outcome = outcomes[invoice]
 			if isinstance(outcome, Exception):
 				raise outcome
 			return outcome
 
-		with patch.object(submit_sales, "send_one_invoice", side_effect=send_one) as sender:
+		with patch.object(bulk_send, "send_one_invoice", side_effect=send_one) as sender:
 			summary = bulk_send.run_bulk_send("Sales Invoice", list(outcomes), user="someone@example.com")
 		return summary, sender
 
@@ -151,7 +152,7 @@ class TestBulkSendJob(unittest.TestCase):
 		self.notification.insert.assert_called_once()
 
 	def test_guest_gets_no_notification_log(self):
-		with patch.object(submit_sales, "send_one_invoice", return_value="success"):
+		with patch.object(bulk_send, "send_one_invoice", return_value="success"):
 			bulk_send.run_bulk_send("Sales Invoice", ["INV-1"], user="Guest")
 		self.notification.insert.assert_not_called()
 
@@ -164,11 +165,11 @@ class FakeInvoice(frappe._dict):
 class TestSendOneSalesInvoice(unittest.TestCase):
 	def send(self, doc, enabled=1):
 		with (
-			patch.object(submit_sales, "load_invoice", return_value=doc) as load,
+			patch.object(bulk_send, "load_invoice", return_value=doc) as load,
 			patch.object(frappe.db, "get_value", return_value=enabled),
 			patch.object(submit_sales, "generate_and_send_einvoice") as send_hook,
 		):
-			outcome = submit_sales.send_one_invoice(doc.name)
+			outcome = bulk_send.send_one_invoice("Sales Invoice", doc.name)
 		load.assert_called_once_with("Sales Invoice", doc.name, "submit")
 		return outcome, send_hook
 
