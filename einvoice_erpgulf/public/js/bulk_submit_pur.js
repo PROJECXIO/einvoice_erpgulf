@@ -73,25 +73,27 @@ extend_listview_event("Purchase Invoice", "onload", function (listview) {
 });
 
 // Summary of the background send, same wording as when it ran in the request
-frappe.realtime.off("einvoice_bulk_send_done", window.einvoice_bulk_send_done_purchase);
-window.einvoice_bulk_send_done_purchase = function (summary) {
-    if (!summary || summary.doctype !== "Purchase Invoice") return;
+// registered once per page: the list script can run again
+if (!window.einvoice_bulk_send_done_purchase) {
+    window.einvoice_bulk_send_done_purchase = function (summary) {
+        if (!summary || summary.doctype !== "Purchase Invoice") return;
 
-    let msg = "";
+        let msg = "";
 
-    if (summary.skipped && summary.skipped.length) {
-        msg += "<b>" + __("Skipped (Already Submitted):") + "</b><br>" +
-            summary.skipped.map(frappe.utils.escape_html).join("<br>") + "<br><br>";
-    }
+        if (summary.skipped && summary.skipped.length) {
+            msg += "<b>" + __("Skipped (Already Submitted):") + "</b><br>" +
+                summary.skipped.map(frappe.utils.escape_html).join("<br>") + "<br><br>";
+        }
 
-    if (summary.failed && summary.failed.length) {
-        msg += "<b>" + __("Failed:") + "</b><br>" +
-            summary.failed.map(frappe.utils.escape_html).join("<br>");
-    }
+        if (summary.failed && summary.failed.length) {
+            msg += "<b>" + __("Failed:") + "</b><br>" +
+                summary.failed.map(frappe.utils.escape_html).join("<br>");
+        }
 
-    frappe.msgprint(msg || __("No invoices processed."), __("E-Invoice Bulk Send"));
+        frappe.msgprint(msg || __("No invoices processed."), __("E-Invoice Bulk Send"));
 
-    // Refresh list
-    if (window.cur_list && window.cur_list.doctype === "Purchase Invoice") window.cur_list.refresh();
-};
-frappe.realtime.on("einvoice_bulk_send_done", window.einvoice_bulk_send_done_purchase);
+        // Refresh list
+        if (window.cur_list && window.cur_list.doctype === "Purchase Invoice") window.cur_list.refresh();
+    };
+    frappe.realtime.on("einvoice_bulk_send_done", window.einvoice_bulk_send_done_purchase);
+}
