@@ -1,0 +1,12 @@
+Please select at least one invoice.,يرجى اختيار فاتورة واحدة على الأقل.
+"A bulk e-invoice send is already running. Wait for it to finish, then try again.",يجري حاليًا إرسال مجمّع للفواتير الإلكترونية. انتظر حتى ينتهي، ثم حاول مرة أخرى.
+Sending {0} e-invoice(s) in the background. You will be notified when it finishes.,جارٍ إرسال {0} فاتورة إلكترونية في الخلفية. سيتم إشعارك عند الانتهاء.
+Sending E-Invoices,جارٍ إرسال الفواتير الإلكترونية
+{0} of {1}: {2},{0} من {1}: {2}
+"E-invoice bulk send finished: {0} sent, {1} skipped, {2} failed","انتهى الإرسال المجمّع للفواتير الإلكترونية: {0} مُرسلة، {1} متخطاة، {2} فاشلة"
+Submitted Successfully:,تم الإرسال بنجاح:
+Skipped (Already Submitted):,تم التخطي (مُرسلة مسبقًا):
+Failed:,فشل:
+No invoices processed.,لم تتم معالجة أي فاتورة.
+E-Invoice Bulk Send,الإرسال المجمّع للفواتير الإلكترونية
+Submitting e-invoices...,جارٍ إرسال الفواتير الإلكترونية...

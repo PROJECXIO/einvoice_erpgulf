@@ -144,50 +144,40 @@ def send_einvoice(invoice_name: str):
     doc.db_set("custom_submit_to_authority", 1)
     generate_and_send_einvoice(doc)
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_send_invoices(invoices: list | str):
-    """Bulk send multiple invoices to the provider, with error handling and status tracking."""
-    if isinstance(invoices, str):
-        invoices = frappe.parse_json(invoices)
+    """List view "Send E-Invoices": starts the bulk send as a background job and returns
+    at once. The job (core/bulk_send.py) reports progress and a summary when done."""
+    from einvoice_erpgulf.core.bulk_send import start_bulk_send
 
-    success = []
-    skipped = []
-    failed = []
+    return start_bulk_send("Purchase Invoice", invoices)
 
-    for invoice in invoices:
-        try:
-            # Load documents
-            doc = load_invoice("Purchase Invoice", invoice, "submit")
-            company_doc = frappe.get_doc("Company", doc.company)
 
-            status = doc.custom_einvoice_status
+def send_one_invoice(invoice):
+    """One invoice of the bulk send job: "success", "skipped" (already sent), or None
+    (e-invoicing off for the company, or a cancelled invoice). Raises on a failure."""
+    doc = load_invoice("Purchase Invoice", invoice, "submit")
 
-            # Skip already submitted invoices
-            if status == "Success":
-                skipped.append(invoice)
-                continue
+    # Skip already submitted invoices
+    if doc.custom_einvoice_status == "Success":
+        return "skipped"
 
-            # Draft -> submit; the on_submit hook sends it
-            if doc.docstatus == 0 and company_doc.custom_einvoice_enabled == 1:
-                doc.custom_submit_to_authority = 1
-                doc.submit()
-                success.append(invoice)
+    if not frappe.db.get_value("Company", doc.company, "custom_einvoice_enabled"):
+        return None
 
-            # Already submitted -> send it now
-            elif doc.docstatus == 1 and company_doc.custom_einvoice_enabled == 1:
-                doc.db_set("custom_submit_to_authority", 1)
-                generate_and_send_einvoice(doc)
-                success.append(invoice)
+    # Draft -> submit; the on_submit hook sends it
+    if doc.docstatus == 0:
+        doc.custom_submit_to_authority = 1
+        doc.submit()
+        return "success"
 
-        except Exception as e:
-            frappe.log_error(frappe.get_traceback(), f"E-Invoice Bulk Submission Error: {invoice}")
-            failed.append(f"{invoice} : {str(e)}")
+    # Already submitted -> send it now
+    if doc.docstatus == 1:
+        doc.db_set("custom_submit_to_authority", 1)
+        generate_and_send_einvoice(doc)
+        return "success"
 
-    return {
-        "success": success,
-        "skipped": skipped,
-        "failed": failed
-    }
+    return None
 
 @frappe.whitelist(methods=["POST"])
 def get_document_status(invoice_name: str):

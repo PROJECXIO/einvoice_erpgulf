@@ -107,8 +107,9 @@ class TestPurchaseSubmitTick(unittest.TestCase):
 	def test_bulk_send_sends_unticked_and_ticks_it(self):
 		doc = make_invoice(ticked=False)
 		with patch.object(send_purchase, "load_invoice", return_value=doc):
-			result = send_purchase.bulk_send_invoices([doc.name])
-		self.assertEqual(result["success"], [doc.name])
+			# one invoice of the bulk send job (core/bulk_send.py)
+			outcome = send_purchase.send_one_invoice(doc.name)
+		self.assertEqual(outcome, "success")
 		self.send.assert_called_once()
 		self.assertEqual(doc.custom_submit_to_authority, 1)
 
@@ -117,5 +118,5 @@ class TestPurchaseSubmitTick(unittest.TestCase):
 		ticked_at_submit = []
 		doc.submit = lambda: ticked_at_submit.append(doc.custom_submit_to_authority)
 		with patch.object(send_purchase, "load_invoice", return_value=doc):
-			send_purchase.bulk_send_invoices([doc.name])
+			send_purchase.send_one_invoice(doc.name)
 		self.assertEqual(ticked_at_submit, [1])
