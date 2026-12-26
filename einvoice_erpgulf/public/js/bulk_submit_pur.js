@@ -42,6 +42,9 @@ extend_listview_event("Purchase Invoice", "onload", function (listview) {
 
             let invoice_names = selected.map(d => d.name);
 
+            // The send runs in the background (core/bulk_send.py): the call returns at
+            // once, progress shows in the progress bar, and einvoice_bulk_send.js shows the
+            // summary when the job is done (also a notification).
             frappe.call({
                 method: "einvoice_erpgulf.core.send_purchase.bulk_send_invoices",
                 args: {
@@ -51,33 +54,12 @@ extend_listview_event("Purchase Invoice", "onload", function (listview) {
                 freeze_message: __("Submitting e-invoices..."),
 
                 callback: function (r) {
-
                     if (!r.message) {
                         frappe.msgprint(__('Server did not return a response.'));
                         return;
                     }
 
-                    let msg = "";
-
-                    // if (r.message.success && r.message.success.length) {
-                    //     msg += "<b>Submitted Successfully:</b><br>" +
-                    //         r.message.success.join("<br>") + "<br><br>";
-                    // }
-
-                    if (r.message.skipped && r.message.skipped.length) {
-                        msg += "<b>Skipped (Already Submitted):</b><br>" +
-                            r.message.skipped.join("<br>") + "<br><br>";
-                    }
-
-                    if (r.message.failed && r.message.failed.length) {
-                        msg += "<b>Failed:</b><br>" +
-                            r.message.failed.join("<br>");
-                    }
-
-                    frappe.msgprint(msg || __("No invoices processed."));
-
-                    // Refresh list
-                    listview.refresh();
+                    frappe.show_alert({ message: r.message.message, indicator: "blue" }, 8);
 
                     // Uncheck rows
                     listview.check_all(false);

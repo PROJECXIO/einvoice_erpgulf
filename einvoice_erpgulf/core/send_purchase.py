@@ -8,7 +8,6 @@ from einvoice_erpgulf.core.registry import get_adapter
 from einvoice_erpgulf.core.attach import attach_document_xml as get_document_xml
 from einvoice_erpgulf.core.attach import attach_document_pdf as get_document_pdf
 from einvoice_erpgulf.core.validation import success_log
-from einvoice_erpgulf.core.permissions import load_invoice
 
 def send_invoice_to_provider(doc, method=None):
     """On Purchase Invoice Submit and after JSON generation, send it"""
@@ -55,7 +54,8 @@ def generate_and_send_einvoice(doc, method=None):
         return
     if not frappe.db.get_value("Company", doc.company, "custom_einvoice_enabled"):
         return  # e-invoicing is switched off for this company
-
+    if method == "on_submit" and not doc.get("custom_submit_to_authority"):
+        return  # "Submit to Tax Authority" unticked: normal submit, send later with the E-Invoice button
     try:
         settings = get_active_provider_settings(doc.company)
         adapter = get_adapter(settings)
@@ -134,54 +134,22 @@ def generate_and_send_einvoice(doc, method=None):
 def send_einvoice(invoice_name: str):
     """Send Invoice button. The user must be allowed to submit this invoice."""
     from einvoice_erpgulf.core.permissions import load_invoice
+    from einvoice_erpgulf.core.validation import validate_accredited_service_provider
 
     doc = load_invoice("Purchase Invoice", invoice_name, "submit")
     if doc.docstatus != 1:
         frappe.throw(_("Submit the invoice first."))
+    validate_accredited_service_provider(doc)  # checks skipped at submit run now
+    doc.db_set("custom_submit_to_authority", 1)
     generate_and_send_einvoice(doc)
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_send_invoices(invoices: list | str):
-    """Bulk send multiple invoices to the provider, with error handling and status tracking."""
-    if isinstance(invoices, str):
-        invoices = frappe.parse_json(invoices)
+    """List view "Send E-Invoices": starts the bulk send as a background job and returns
+    at once. The job (core/bulk_send.py) sends each invoice, reports progress and a summary."""
+    from einvoice_erpgulf.core.bulk_send import start_bulk_send
 
-    success = []
-    skipped = []
-    failed = []
-
-    for invoice in invoices:
-        try:
-            # Load documents
-            doc = load_invoice("Purchase Invoice", invoice, "submit")
-            company_doc = frappe.get_doc("Company", doc.company)
-
-            status = doc.custom_einvoice_status
-
-            # Skip already submitted invoices
-            if status == "Success":
-                skipped.append(invoice)
-                continue
-
-            # Draft -> submit; the on_submit hook sends it
-            if doc.docstatus == 0 and company_doc.custom_einvoice_enabled == 1:
-                doc.submit()
-                success.append(invoice)
-
-            # Already submitted -> send it now
-            elif doc.docstatus == 1 and company_doc.custom_einvoice_enabled == 1:
-                generate_and_send_einvoice(doc)
-                success.append(invoice)
-
-        except Exception as e:
-            frappe.log_error(frappe.get_traceback(), f"E-Invoice Bulk Submission Error: {invoice}")
-            failed.append(f"{invoice} : {str(e)}")
-
-    return {
-        "success": success,
-        "skipped": skipped,
-        "failed": failed
-    }
+    return start_bulk_send("Purchase Invoice", invoices)
 
 @frappe.whitelist(methods=["POST"])
 def get_document_status(invoice_name: str):

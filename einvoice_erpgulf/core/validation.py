@@ -37,9 +37,15 @@ def block_cancel_if_reported(doc, method=None):
     )
 
 
+def submit_tick_field(doctype):
+    """The "Submit to Tax Authority" check on the invoice: ticked, the invoice is
+    sent on submit; unticked, it is sent later with the E-Invoice button."""
+    return "custom_submit_to_fta" if doctype == "Sales Invoice" else "custom_submit_to_authority"
+
+
 def validate_accredited_service_provider(doc, method=None):
     """Runs before a Sales/Purchase Invoice is submitted. """
-    if doc.doctype == "Sales Invoice" and method == "before_submit" and not doc.get("custom_submit_to_fta"):
+    if method == "before_submit" and not doc.get(submit_tick_field(doc.doctype)):
         return  # normal submit; checks run when the E-Invoice button sends it
     company_doc = frappe.get_doc("Company", doc.company)
 

@@ -8,7 +8,6 @@ from einvoice_erpgulf.core.registry import get_adapter
 from einvoice_erpgulf.core.attach import attach_document_xml as get_document_xml
 from einvoice_erpgulf.core.attach import attach_document_pdf as get_document_pdf
 from einvoice_erpgulf.core.validation import success_log
-from einvoice_erpgulf.core.permissions import load_invoice
 
 def send_invoice_to_provider(doc, method=None):
     """ On Sales Invoice Submit and after JSON generation """
@@ -138,47 +137,14 @@ def send_einvoice(invoice_name: str):
         frappe.throw(_("Submit the invoice first."))
     generate_and_send_einvoice(doc)
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_send_invoices(invoices: list | str):
-    """Bulk send multiple invoices to the provider, with error handling and status tracking."""
-    if isinstance(invoices, str):
-        invoices = frappe.parse_json(invoices)
+    """List view "Send E-Invoices": starts the bulk send as a background job and returns
+    at once. The job (core/bulk_send.py) sends each invoice, reports progress and a summary."""
+    from einvoice_erpgulf.core.bulk_send import start_bulk_send
 
-    success = []
-    skipped = []
-    failed = []
+    return start_bulk_send("Sales Invoice", invoices)
 
-    for invoice in invoices:
-        try:
-            # Load documents
-            doc = load_invoice("Sales Invoice", invoice, "submit")
-            company_doc = frappe.get_doc("Company", doc.company)
-
-            status = doc.custom_einvoice_status
-
-            if status == "Success":
-                skipped.append(invoice)
-                continue
-
-            if doc.docstatus == 0 and company_doc.custom_einvoice_enabled == 1:
-                doc.custom_submit_to_fta = 1
-                doc.submit()
-                success.append(invoice)
-
-            elif doc.docstatus == 1 and company_doc.custom_einvoice_enabled == 1:
-                doc.db_set("custom_submit_to_fta", 1)
-                generate_and_send_einvoice(doc)
-                success.append(invoice)
-
-        except Exception as e:
-            frappe.log_error(frappe.get_traceback(), f"E-Invoice Bulk Submission Error: {invoice}")
-            failed.append(f"{invoice} : {str(e)}")
-
-    return {
-        "success": success,
-        "skipped": skipped,
-        "failed": failed
-    }
 @frappe.whitelist(methods=["POST"])
 def send_einvoice(invoice_name: str):
     """Send Invoice button. The user must be allowed to submit this invoice."""
