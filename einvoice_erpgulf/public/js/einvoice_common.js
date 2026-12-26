@@ -71,3 +71,40 @@ function einvoice_render_status_ribbon(frm) {
         frm.refresh_field(field);
     });
 }
+
+// E-Invoice Status: empty = not sent yet, "Not Submitted" = refused by the
+// provider, anything else = the provider accepted the invoice.
+function einvoice_accepted(frm) {
+    const status = frm.doc.custom_einvoice_status;
+    return Boolean(status) && status !== "Not Submitted";
+}
+
+// "Send Invoice" on a submitted invoice the provider has not accepted, or that
+// the tax authority failed or rejected. `method` sends it (sales or purchase).
+function einvoice_add_send_button(frm, method) {
+    const reporting = (frm.doc.custom_reporting_status || "").toLowerCase();
+    const failed = ["failed", "rejected"].includes(reporting);
+    if (frm.doc.docstatus !== 1 || (einvoice_accepted(frm) && !failed)) {
+        return;
+    }
+    frm.add_custom_button(
+        __("Send Invoice"),
+        () => {
+            frm.call({
+                method: method,
+                args: {
+                    invoice_name: frm.doc.name
+                },
+                freeze: true,
+                freeze_message: __("Generating and sending E-Invoice..."),
+                callback(r) {
+                    if (!r.exc) {
+                        frappe.msgprint(__("E-Invoice processed successfully"));
+                        frm.reload_doc();
+                    }
+                }
+            });
+        },
+        __("E-Invoice")
+    );
+}
