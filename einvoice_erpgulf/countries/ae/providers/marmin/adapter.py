@@ -23,11 +23,13 @@ from frappe.rate_limiter import rate_limit
 
 def _marmin_sales_invoice_type_code(doc):
     """Sales Invoice invoice_type_code, same rule json_einvoice.py's own
-    get_invoice_type_code uses: "381" for a return, "480" """
-    if doc.is_return == 1:
-        return "381"
+    get_invoice_type_code uses: "81" for an out-of-scope return, "381" for
+    any other return, "480" out of scope, else "380"."""
+    # The out-of-scope credit note must be tested first: 381 is any other return.
     if doc.is_return == 1 and doc.custom_vat_category == "O - Not subject to VAT":
         return "81"
+    if doc.is_return == 1:
+        return "381"
     if doc.custom_vat_category == "O - Not subject to VAT":
         return "480"
     return "380"
