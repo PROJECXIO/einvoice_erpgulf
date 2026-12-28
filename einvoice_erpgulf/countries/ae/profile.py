@@ -126,6 +126,19 @@ INVOICE_TYPE_TAX_INVOICE = codes.INVOICE_TYPE_TAX_INVOICE
 INVOICE_TYPE_CREDIT_NOTE = codes.INVOICE_TYPE_CREDIT_NOTE
 INVOICE_TYPE_SELF_BILLED_INVOICE = codes.INVOICE_TYPE_SELF_BILLED_INVOICE
 INVOICE_TYPE_SELF_BILLED_CREDIT_NOTE = codes.INVOICE_TYPE_SELF_BILLED_CREDIT_NOTE
+INVOICE_TYPE_OUT_OF_SCOPE = codes.INVOICE_TYPE_OUT_OF_SCOPE
+INVOICE_TYPE_OUT_OF_SCOPE_CREDIT_NOTE = codes.INVOICE_TYPE_OUT_OF_SCOPE_CREDIT_NOTE
+
+
+def sales_invoice_type_code(doc):
+	"""PINT AE type code of a Sales Invoice: 81 for a credit note of an out-of-scope
+	("O - Not subject to VAT") invoice, 381 for any other credit note, 480 for an
+	out-of-scope invoice, else 380. The out-of-scope return is tested first: 381 is
+	any other return."""
+	out_of_scope = codes.split_code(doc.get("custom_vat_category"))[0].upper() == "O"
+	if doc.get("is_return"):
+		return INVOICE_TYPE_OUT_OF_SCOPE_CREDIT_NOTE if out_of_scope else INVOICE_TYPE_CREDIT_NOTE
+	return INVOICE_TYPE_OUT_OF_SCOPE if out_of_scope else INVOICE_TYPE_TAX_INVOICE
 
 uom_to_unece_table = codes.uom_to_unece_table
 UOM_TO_UNECE = codes.UOM_TO_UNECE
