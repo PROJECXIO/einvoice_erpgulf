@@ -9,6 +9,11 @@ INVOICE_TYPE_CREDIT_NOTE = "381"
 INVOICE_TYPE_DEBIT_NOTE = "383"
 INVOICE_TYPE_SELF_BILLED_INVOICE = "389"
 INVOICE_TYPE_SELF_BILLED_CREDIT_NOTE = "396"
+# Supplies out of scope of VAT (PINT AE uses them; UNCL1001 has both)
+INVOICE_TYPE_OUT_OF_SCOPE = "480"
+INVOICE_TYPE_OUT_OF_SCOPE_CREDIT_NOTE = "81"
+# A received document of one of these types is a credit note (a return)
+CREDIT_NOTE_TYPE_CODES = (INVOICE_TYPE_CREDIT_NOTE, INVOICE_TYPE_OUT_OF_SCOPE_CREDIT_NOTE)
 
 # ---------------------------------------------------------------- UN/ECE Rec 20 units
 # ERPNext UOM (lower-cased) -> UNECE Rec 20 code. "piece" style units map to

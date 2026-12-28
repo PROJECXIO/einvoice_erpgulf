@@ -25,6 +25,7 @@ from lxml import etree
 from datetime import timedelta
 from frappe.rate_limiter import rate_limit
 from einvoice_erpgulf.core.base import BaseAdapter
+from einvoice_erpgulf.countries.ae.profile import sales_invoice_type_code
 
 PROVIDER = "A-Cube"
 LOGIN_URL = "https://common.api.acubeapi.com/login"
@@ -337,6 +338,14 @@ class ACubeAdapter(BaseAdapter):
 			xml = xml.encode("utf-8")
 		root = etree.fromstring(xml, etree.XMLParser(resolve_entities=False, no_network=True))
 		m = self.profile.money
+
+		# type code: the shared builder knows only 380 / 381; PINT AE sends a supply out of
+		# scope of VAT as 480, and its credit note as 81 (self-billed codes are left alone)
+		if doc.doctype == "Sales Invoice":
+			for tag in ("InvoiceTypeCode", "CreditNoteTypeCode"):
+				node = root.find(f"cbc:{tag}", NS)
+				if node is not None:
+					node.text = sales_invoice_type_code(doc)
 
 		# header: ProfileExecutionID right after ProfileID, UUID right after ID
 		if root.find("cbc:ProfileExecutionID", NS) is None:

@@ -11,6 +11,7 @@ from einvoice_erpgulf.countries.ae.profile import (
     emirate_code as get_uae_emirate_code,
     vat_category_code as get_vat_category_code,
     LEGAL_REGISTRATION_TYPES,
+    sales_invoice_type_code,
 )
 import json
 from datetime import timedelta
@@ -198,16 +199,8 @@ def get_payable_amount(sales_invoice_doc):
 
 
 def get_invoice_type_code(sales_invoice_doc):
-    """
-    Returns invoice_type_code based on Sales Invoice flags:
-    """
-    if sales_invoice_doc.is_return == 1:
-        return "381"
-    if sales_invoice_doc.is_return == 1 and sales_invoice_doc.custom_vat_category == "O - Not subject to VAT":
-        return "81"
-    if sales_invoice_doc.custom_vat_category == "O - Not subject to VAT":
-        return "480"
-    return "380"
+    """invoice_type_code of the Sales Invoice: 380 / 381 / 480 / 81 (profile.sales_invoice_type_code)."""
+    return sales_invoice_type_code(sales_invoice_doc)
 
 def get_due_date(sales_invoice_doc, issue_date):
     """

@@ -3,6 +3,7 @@ create Purchase Invoices from them."""
 import frappe
 import json
 from frappe import _
+from einvoice_erpgulf.core.codes import CREDIT_NOTE_TYPE_CODES
 from einvoice_erpgulf.core.provider_settings import get_active_provider_settings
 from einvoice_erpgulf.core.registry import _providers, get_adapter
 
@@ -152,7 +153,8 @@ def create_purchase_invoice_from_fta(docname: str,naming_series: str | None = No
         pi.currency = parsed.get("currency") or "AED"
         pi.bill_no = invoice_json.get("document_identifier")
         pi.bill_date = parsed.get("posting_date")
-        is_return = str(invoice_json.get("document_type")) == "381"
+        # 381 credit note, or 81 credit note of a supply out of scope of VAT
+        is_return = str(invoice_json.get("document_type")) in CREDIT_NOTE_TYPE_CODES
         if is_return:
             pi.is_return = 1
             ref = (invoice_json.get("document_references") or [{}])[0]
