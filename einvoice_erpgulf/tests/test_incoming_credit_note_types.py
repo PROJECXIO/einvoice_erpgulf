@@ -90,6 +90,9 @@ class TestIncomingCreditNoteTypes(FrappeTestCase):
 			patch.object(frappe, "get_doc", side_effect=get_doc),
 			patch.object(frappe, "new_doc", return_value=pi),
 			patch.object(frappe, "has_permission", return_value=True),
+			# _original_purchase_invoice: no incoming document matches the original's
+			# identifier, so it falls back to Supplier + Bill No (frappe.db.get_value)
+			patch.object(frappe, "get_all", return_value=[]),
 			patch.object(frappe.db, "get_value", side_effect=get_value),
 			patch.object(frappe.db, "exists", return_value=False),
 			patch.object(frappe.db, "sql", return_value=[]),
