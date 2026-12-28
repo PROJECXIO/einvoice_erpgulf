@@ -7,7 +7,7 @@ from einvoice_erpgulf.core.provider_settings import get_active_provider_settings
 from einvoice_erpgulf.core.registry import get_adapter
 from einvoice_erpgulf.core.attach import attach_document_xml as get_document_xml
 from einvoice_erpgulf.core.attach import attach_document_pdf as get_document_pdf
-from einvoice_erpgulf.core.validation import success_log
+from einvoice_erpgulf.core.validation import is_received_einvoice, received_einvoice_message, success_log
 from einvoice_erpgulf.core.permissions import load_invoice
 
 def send_invoice_to_provider(doc, method=None):
@@ -57,6 +57,8 @@ def generate_and_send_einvoice(doc, method=None):
         return  # e-invoicing is switched off for this company
     if method == "on_submit" and not doc.get("custom_submit_to_authority"):
         return  # "Submit to Tax Authority" unticked: normal submit, send later with the E-Invoice button
+    if is_received_einvoice(doc):
+        return  # the supplier's own e-invoice, imported: never sent by us
     try:
         settings = get_active_provider_settings(doc.company)
         adapter = get_adapter(settings)
@@ -140,6 +142,8 @@ def send_einvoice(invoice_name: str):
     doc = load_invoice("Purchase Invoice", invoice_name, "submit")
     if doc.docstatus != 1:
         frappe.throw(_("Submit the invoice first."))
+    if is_received_einvoice(doc):
+        frappe.throw(received_einvoice_message(doc))
     validate_accredited_service_provider(doc)  # checks skipped at submit run now
     doc.db_set("custom_submit_to_authority", 1)
     generate_and_send_einvoice(doc)
@@ -165,6 +169,11 @@ def bulk_send_invoices(invoices: list | str):
             # Skip already submitted invoices
             if status == "Success":
                 skipped.append(invoice)
+                continue
+
+            # The supplier's own e-invoice, imported: never sent by us
+            if is_received_einvoice(doc):
+                skipped.append(f"{invoice} : {received_einvoice_message(doc)}")
                 continue
 
             # Draft -> submit; the on_submit hook sends it
