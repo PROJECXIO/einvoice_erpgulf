@@ -158,7 +158,10 @@ def create_purchase_invoice_from_fta(docname: str,naming_series: str | None = No
             ref = (invoice_json.get("document_references") or [{}])[0]
             original = ref.get("document_identifier") or ref.get("id")
             if original:
-                pi.return_against = _original_purchase_invoice(original, supplier)
+                notes = []
+                pi.return_against = _original_purchase_invoice(original, supplier, company, notes)
+                if notes:
+                    pi.remarks = "\n".join(notes)
                 if not pi.return_against:
                     pi.remarks = _("Credit note against supplier invoice {0} - original Purchase Invoice not found "
                                    "or not submitted. Select 'Return Against' manually.").format(original)
@@ -480,25 +483,76 @@ def reset_self_billed_on_delete(doc, method=None):
 
 
 
-def _original_purchase_invoice(original, supplier):
+_ORIGINAL_ORDER = "posting_date desc, creation desc"
+
+
+def _original_purchase_invoice(original, supplier, company=None, notes=None):
     """Original PI for a credit note: first by the original invoice's document_identifier
-    (the incoming document it was imported from), then by Supplier + Bill No."""
-    incoming_ids = frappe.get_all(
-        "E-Invoice Incoming Invoice",
-        filters={"submit_response": ["like", f'%"document_identifier": "{original}"%']},
-        pluck="document_id",
-    )
+    (the incoming document it was imported from), then by Supplier + Bill No.
+
+    Matches are exact: the incoming records are only narrowed with an escaped LIKE, then
+    their stored JSON is parsed and its document_identifier compared in Python. When more
+    than one submitted invoice matches, the latest one wins and a line is added to `notes`."""
+    original = str(original)
+    filters = {"supplier": supplier, "docstatus": 1, "is_return": 0}
+    if company:
+        filters["company"] = company
+
+    incoming_ids = _incoming_ids_for_identifier(original)
     if incoming_ids:
-        name = frappe.db.get_value(
-            "Purchase Invoice",
-            {"custom_document_id": ["in", incoming_ids], "supplier": supplier, "docstatus": 1, "is_return": 0},
-            "name",
-        )
+        name = _pick_purchase_invoice({**filters, "custom_document_id": ["in", incoming_ids]}, original, notes)
         if name:
             return name
 
-    return frappe.db.get_value(
-        "Purchase Invoice",
-        {"supplier": supplier, "bill_no": original, "docstatus": 1, "is_return": 0},
-        "name",
+    return _pick_purchase_invoice({**filters, "bill_no": original}, original, notes)
+
+
+def _incoming_ids_for_identifier(original):
+    """document_id of the E-Invoice Incoming Invoice records whose own document_identifier
+    is exactly `original` (any JSON spacing or key order)."""
+    # The quoted JSON string narrows the scan; %, _ and \ in it are escaped so they match literally.
+    needle = json.dumps(original)
+    for char in ("\\", "%", "_"):
+        needle = needle.replace(char, "\\" + char)
+    rows = frappe.get_all(
+        "E-Invoice Incoming Invoice",
+        filters={"submit_response": ["like", f"%{needle}%"]},
+        fields=["document_id", "submit_response"],
     )
+    return [row.document_id for row in rows if row.document_id and _has_identifier(row.submit_response, original)]
+
+
+def _has_identifier(submit_response, original):
+    """True if the stored response is (or wraps, under "data" / "document", or lists) a
+    document whose document_identifier is exactly `original`. References inside the
+    document (document_references) are not its own identifier and are not looked at."""
+    try:
+        data = json.loads(submit_response or "null")
+    except (TypeError, ValueError):
+        return False
+
+    def matches(node, depth=0):
+        if isinstance(node, list):
+            return any(matches(item, depth) for item in node)
+        if not isinstance(node, dict):
+            return False
+        if str(node.get("document_identifier")) == original:
+            return True
+        return depth < 2 and any(matches(node.get(key), depth + 1) for key in ("data", "document"))
+
+    return matches(data)
+
+
+def _pick_purchase_invoice(filters, original, notes):
+    """Latest submitted Purchase Invoice for `filters`; notes when the choice was ambiguous."""
+    name = frappe.db.get_value("Purchase Invoice", filters, "name", order_by=_ORIGINAL_ORDER)
+    if name and notes is not None:
+        others = frappe.get_all("Purchase Invoice", filters=filters, pluck="name", order_by=_ORIGINAL_ORDER, limit=5)
+        if len(others) > 1:
+            notes.append(
+                _("More than one submitted Purchase Invoice matches supplier invoice {0} ({1}); "
+                  "{2} (latest) was used as 'Return Against'. Please check.").format(
+                    original, ", ".join(others), name
+                )
+            )
+    return name
