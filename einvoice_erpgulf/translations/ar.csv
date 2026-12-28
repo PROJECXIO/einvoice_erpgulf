@@ -10,3 +10,5 @@ Failed:,فشل:
 No invoices processed.,لم تتم معالجة أي فاتورة.
 E-Invoice Bulk Send,الإرسال المجمّع للفواتير الإلكترونية
 Submitting e-invoices...,جارٍ إرسال الفواتير الإلكترونية...
+"This invoice was received from the supplier through e-invoicing; it has already been issued and reported. Nothing to send.","استُلمت هذه الفاتورة من المورّد عبر الفوترة الإلكترونية؛ وقد سبق إصدارها والإبلاغ عنها. لا يوجد ما يُرسل."
+"This invoice was self-billed by the customer and received through e-invoicing; it has already been issued and reported. Nothing to send.","أصدر العميل هذه الفاتورة بنظام الفوترة الذاتية واستُلمت عبر الفوترة الإلكترونية؛ وقد سبق إصدارها والإبلاغ عنها. لا يوجد ما يُرسل."

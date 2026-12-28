@@ -9,7 +9,8 @@ is checked per invoice), commits after each one, and publishes progress to that 
 done, it sends that user the success / skipped / failed summary as a realtime event and a
 Notification Log, so the result is still there after a page reload.
 
-It is safe to run again: an invoice already sent (status "Success") is skipped, and a
+It is safe to run again: an invoice already sent (status "Success") is skipped, so is one
+received through e-invoicing (validation.is_received_einvoice), with the reason; a
 failed invoice is rolled back and logged without stopping the others.
 """
 
@@ -19,7 +20,7 @@ from frappe.utils import escape_html
 from frappe.utils.background_jobs import is_job_enqueued
 
 from einvoice_erpgulf.core.permissions import load_invoice
-from einvoice_erpgulf.core.validation import submit_tick_field
+from einvoice_erpgulf.core.validation import is_received_einvoice, received_einvoice_message, submit_tick_field
 
 DONE_EVENT = "einvoice_bulk_send_done"
 # what sends a submitted invoice (also the on_submit hook)
@@ -81,8 +82,10 @@ def run_bulk_send(doctype, invoices, user=None):
 		try:
 			outcome = send_one_invoice(doctype, invoice)
 			frappe.db.commit()
+			# an outcome may come with the reason: ("skipped", why)
+			outcome, reason = outcome if isinstance(outcome, tuple) else (outcome, None)
 			if outcome:
-				summary[outcome].append(invoice)
+				summary[outcome].append(f"{invoice} : {reason}" if reason else invoice)
 		except Exception as e:
 			frappe.db.rollback()
 			frappe.log_error(
@@ -101,14 +104,19 @@ def run_bulk_send(doctype, invoices, user=None):
 
 
 def send_one_invoice(doctype, invoice):
-	"""One invoice of the job: "success", "skipped" (already sent), or None (e-invoicing
-	off for the company, or a cancelled invoice). Raises on a failure. The bulk send
-	always sends, so it ticks "Submit to FTA" / "Submit to Tax Authority" first."""
+	"""One invoice of the job: "success", "skipped" (already sent), ("skipped", reason)
+	(received through e-invoicing), or None (e-invoicing off for the company, or a
+	cancelled invoice). Raises on a failure. The bulk send always sends, so it ticks
+	"Submit to FTA" / "Submit to Tax Authority" first."""
 	doc = load_invoice(doctype, invoice, "submit")
 
 	# Skip already submitted invoices
 	if doc.custom_einvoice_status == "Success":
 		return "skipped"
+
+	# The other party's own e-invoice, imported: never sent by us
+	if is_received_einvoice(doc):
+		return "skipped", received_einvoice_message(doc)
 
 	if not frappe.db.get_value("Company", doc.company, "custom_einvoice_enabled"):
 		return None

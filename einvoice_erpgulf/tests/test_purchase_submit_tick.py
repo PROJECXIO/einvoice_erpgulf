@@ -1,25 +1,31 @@
 """Purchase Invoice "Submit to Tax Authority" tick, like Sales Invoice's "Submit To FTA":
 unticked, a submit neither validates nor sends; the Send Invoice button and the bulk send
-still send it, and tick it. The provider is never called: its adapter is mocked."""
+still send it, and tick it. An invoice made from a received e-invoice (its Document ID is an
+E-Invoice Incoming Invoice's) is never sent, ticked or not. The provider is never called:
+its adapter is mocked."""
 
 import unittest
 from unittest.mock import MagicMock, patch
 
 import frappe
 
-from einvoice_erpgulf.core import bulk_send, send_purchase, validation
+from einvoice_erpgulf.core import bulk_send, send_purchase, submit_sales, validation
 
 COMPANY = "_Test E-Invoice Company"
+RECEIVED_DOCUMENT_ID = "_TEST-RECEIVED-DOC-1"
 
 
 class FakeInvoice(frappe._dict):
-	"""A submitted Purchase Invoice: db_set only records the value."""
+	"""A submitted Purchase Invoice: set / db_set only record the value."""
 
 	def db_set(self, field, value, *args, **kwargs):
 		self[field] = value
 
+	def set(self, field, value):
+		self[field] = value
 
-def make_invoice(ticked, docstatus=1):
+
+def make_invoice(ticked, docstatus=1, received=False):
 	return FakeInvoice(
 		doctype="Purchase Invoice",
 		name="_TEST-PINV-TICK",
@@ -27,6 +33,8 @@ def make_invoice(ticked, docstatus=1):
 		docstatus=docstatus,
 		custom_submit_to_authority=1 if ticked else 0,
 		custom_einvoice_status=None,
+		# what core/incoming.py sets on a Purchase Invoice made from a received e-invoice
+		custom_document_id=RECEIVED_DOCUMENT_ID if received else None,
 	)
 
 
@@ -55,8 +63,16 @@ class TestPurchaseSubmitTick(unittest.TestCase):
 				return self.company
 			return real_get_doc(*args, **kwargs)
 
+		real_exists = frappe.db.exists
+
+		def exists(doctype, filters=None, *args, **kwargs):
+			if doctype == "E-Invoice Incoming Invoice":
+				return "_TEST-INCOMING-1" if filters == {"document_id": RECEIVED_DOCUMENT_ID} else None
+			return real_exists(doctype, filters, *args, **kwargs)
+
 		self.send = MagicMock(return_value=(200, {"id": "DOC-1"}))
 		for target in (
+			patch.object(frappe.db, "exists", side_effect=exists),
 			patch.object(frappe.db, "get_value", side_effect=get_value),
 			patch.object(frappe, "get_doc", side_effect=get_doc),
 			patch.object(frappe.db, "commit"),
@@ -120,3 +136,46 @@ class TestPurchaseSubmitTick(unittest.TestCase):
 		with patch.object(bulk_send, "load_invoice", return_value=doc):
 			bulk_send.send_one_invoice("Purchase Invoice", doc.name)
 		self.assertEqual(ticked_at_submit, [1])
+
+	def test_received_invoice_ticked_submit_is_not_sent_and_unticked(self):
+		doc = make_invoice(ticked=True, received=True)
+		# no provider on the company: validating would throw
+		self.submit(doc)
+		self.send.assert_not_called()
+		self.assertEqual(doc.custom_submit_to_authority, 0)
+		self.assertFalse(doc.custom_einvoice_status)
+
+	def test_received_invoice_send_button_refused(self):
+		doc = make_invoice(ticked=False, received=True)
+		with patch("einvoice_erpgulf.core.permissions.load_invoice", return_value=doc):
+			with self.assertRaisesRegex(frappe.ValidationError, "received from the supplier"):
+				send_purchase.send_einvoice(doc.name)
+		self.send.assert_not_called()
+		self.assertEqual(doc.custom_submit_to_authority, 0)
+
+	def test_received_invoice_skipped_by_bulk_send(self):
+		doc = make_invoice(ticked=False, received=True)
+		with (
+			patch.object(bulk_send, "load_invoice", return_value=doc),
+			patch.object(bulk_send, "notify_done"),
+			patch.object(frappe, "publish_progress"),
+		):
+			# the bulk send job (core/bulk_send.py)
+			summary = bulk_send.run_bulk_send("Purchase Invoice", [doc.name], user="Administrator")
+		self.assertEqual(summary["success"], [])
+		self.assertEqual(len(summary["skipped"]), 1)
+		self.assertIn(doc.name, summary["skipped"][0])
+		self.assertIn("received from the supplier", summary["skipped"][0])
+		self.send.assert_not_called()
+
+	def test_received_self_billed_sales_invoice_send_button_refused(self):
+		doc = make_invoice(ticked=False, received=True)
+		doc.update(doctype="Sales Invoice", custom_submit_to_fta=0)
+		with (
+			patch("einvoice_erpgulf.core.permissions.load_invoice", return_value=doc),
+			patch.object(submit_sales, "send_invoice_to_provider") as send,
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "self-billed by the customer"):
+				submit_sales.send_einvoice(doc.name)
+		send.assert_not_called()
+		self.assertEqual(doc.custom_submit_to_fta, 0)
