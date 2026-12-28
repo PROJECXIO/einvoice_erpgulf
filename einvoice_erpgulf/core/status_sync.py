@@ -89,7 +89,8 @@ def sync_pending_invoices():
             doctype,
             filters={
                 "docstatus": 1,
-                "custom_document_id": ["is", "set"],
+                # "Not Submitted" was the field's old default, never a provider's id
+                "custom_document_id": ["not in", ["", "Not Submitted"]],
                 "posting_date": [">=", since],
             },
             or_filters=[

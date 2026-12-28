@@ -1,43 +1,13 @@
+/* global einvoice_add_send_button, einvoice_accepted -- defined in einvoice_common.js */
 frappe.ui.form.on("Sales Invoice", {
     refresh(frm) {
-
         frm.clear_custom_buttons();
-        if (
-            frm.doc.docstatus === 1 &&
-            (
-                frm.doc.custom_einvoice_status === "Not Submitted" ||
-                ["failed", "rejected"].includes((frm.doc.custom_reporting_status || "").toLowerCase())
-            )
-        ) {
-
-            frm.add_custom_button(
-                __("Send Invoice"),
-                () => {
-
-                    frm.call({
-                        method: "einvoice_erpgulf.core.submit_sales.send_einvoice",
-                        args: {
-                            invoice_name: frm.doc.name
-                        },
-                        freeze: true,
-                        freeze_message: __("Generating and sending E-Invoice..."),
-                        callback(r) {
-                            if (!r.exc) {
-                                frappe.msgprint(__("E-Invoice processed successfully"));
-                                frm.reload_doc();
-                            }
-                        }
-                    });
-
-                },
-                __("E-Invoice")
-            );
-        }
+        einvoice_add_send_button(frm, "einvoice_erpgulf.core.submit_sales.send_einvoice");
     }
 });
 frappe.ui.form.on("Sales Invoice", {
     refresh: function (frm) {
-        if (!frm.doc.__islocal && frm.doc.custom_einvoice_status !== "Not Submitted") {
+        if (!frm.doc.__islocal && einvoice_accepted(frm)) {
 
             // Hide Get Document Status once reported
             // const is_reported = (frm.doc.custom_reporting_status || "").toLowerCase() === "reported";
