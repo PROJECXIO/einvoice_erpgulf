@@ -7,6 +7,8 @@ from einvoice_erpgulf.core.registry import get_adapter
 
 INVOICE_DOCTYPES = ("Sales Invoice", "Purchase Invoice")
 DEFAULT_FINAL_STATUSES = ("reported", "delivered", "rejected", "failed")
+# Final statuses that never get an XML / PDF: nothing left to sync for them.
+CLOSED_STATUSES = tuple(s for s in DEFAULT_FINAL_STATUSES if s != "reported")
 SYNC_LOOKBACK_DAYS = 7
 SYNC_BATCH_SIZE = 50
 
@@ -88,6 +90,9 @@ def sync_pending_invoices():
         rows = frappe.get_all(
             doctype,
             filters={
+                # Left in, they matched "XML / PDF not set" on every run and, never modified,
+                # held the oldest places of the batch: the invoices behind them were never synced.
+                "custom_reporting_status": ["not in", list(CLOSED_STATUSES)],
                 "docstatus": 1,
                 "custom_document_id": ["is", "set"],
                 "posting_date": [">=", since],
