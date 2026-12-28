@@ -37,9 +37,46 @@ def block_cancel_if_reported(doc, method=None):
     )
 
 
+def submit_tick_field(doctype):
+    """The "Submit to Tax Authority" check on the invoice: ticked, the invoice is
+    sent on submit; unticked, it is sent later with the E-Invoice button."""
+    return "custom_submit_to_fta" if doctype == "Sales Invoice" else "custom_submit_to_authority"
+
+
+def is_received_einvoice(doc):
+    """True for an invoice made from an e-invoice the company received (core/incoming.py):
+    a supplier's invoice imported as a Purchase Invoice, or a customer's self-billed
+    document imported as a Sales Invoice. Its Document ID is the received document's, so
+    an E-Invoice Incoming Invoice has it. The other party issued and reported it already:
+    it is never sent again."""
+    document_id = doc.get("custom_document_id")
+    return bool(document_id) and bool(
+        frappe.db.exists("E-Invoice Incoming Invoice", {"document_id": document_id})
+    )
+
+
+def received_einvoice_message(doc):
+    """Why a received invoice is not sent (Send Invoice button, bulk send, ticked submit)."""
+    if doc.doctype == "Sales Invoice":
+        return _(
+            "This invoice was self-billed by the customer and received through e-invoicing; "
+            "it has already been issued and reported. Nothing to send."
+        )
+    return _(
+        "This invoice was received from the supplier through e-invoicing; "
+        "it has already been issued and reported. Nothing to send."
+    )
+
+
 def validate_accredited_service_provider(doc, method=None):
     """Runs before a Sales/Purchase Invoice is submitted. """
-    if doc.doctype == "Sales Invoice" and method == "before_submit" and not doc.get("custom_submit_to_fta"):
+    tick = submit_tick_field(doc.doctype)
+    if method == "before_submit" and doc.get(tick) and is_received_einvoice(doc):
+        # Ticked by hand on a received invoice: untick it (saved with the submit, so the
+        # form shows what happened) and say why nothing is sent.
+        doc.set(tick, 0)
+        frappe.msgprint(received_einvoice_message(doc), indicator="orange", alert=True)
+    if method == "before_submit" and not doc.get(tick):
         return  # normal submit; checks run when the E-Invoice button sends it
     company_doc = frappe.get_doc("Company", doc.company)
 
