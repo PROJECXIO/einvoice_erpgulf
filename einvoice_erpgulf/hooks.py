@@ -7,7 +7,11 @@ app_license = "mit"
 required_apps = ["erpnext"]
 
 
-app_include_js = "/assets/einvoice_erpgulf/js/erpgulf_credits.js"
+app_include_js = [
+    "/assets/einvoice_erpgulf/js/erpgulf_credits.js",
+    # summary of the list view "Send E-Invoices" background job
+    "/assets/einvoice_erpgulf/js/einvoice_bulk_send.js",
+]
 
 # Tile on the /desk apps screen (Desktop Settings in "Apps" mode). Sites using the
 # Desktop Icon grid get their icon from desktop_icon/ instead.
